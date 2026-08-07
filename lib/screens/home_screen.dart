@@ -1,0 +1,117 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../models/football_match.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Home'),
+        actions: [
+          IconButton(onPressed: _onTapLogoutButton, icon: const Icon(Icons.logout)),
+        ],
+      ),
+      body: StreamBuilder(
+        stream: FirebaseFirestore.instance.collection('football').snapshots(),
+        builder: (context, snapshots) {
+          if (snapshots.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshots.hasError) {
+            return Center(child: Text(snapshots.error.toString()));
+          }
+
+          if (!snapshots.hasData || snapshots.data!.docs.isEmpty) {
+            return const Center(child: Text('No matches found'));
+          }
+
+          List<FootballMatch> footballMatchList = [];
+
+          for (DocumentSnapshot doc in snapshots.data!.docs) {
+            footballMatchList.add(
+              FootballMatch.fromJson(
+                doc.id,
+                doc.data() as Map<String, dynamic>,
+              ),
+            );
+          }
+
+          return ListView.separated(
+            itemCount: footballMatchList.length,
+            itemBuilder: (context, index) {
+              final FootballMatch match = footballMatchList[index];
+
+              return Dismissible(
+                key: Key(match.id),
+                onDismissed: (_) {
+                  _onDismissed(match.id);
+                },
+                child: ListTile(
+                  leading: CircleAvatar(
+                    radius: 8,
+                    backgroundColor: match.isRunning ? Colors.green : Colors.grey,
+                  ),
+                  title: Text('${match.team1Name} vs ${match.team2Name}'),
+                  subtitle: Text('Winner Team: ${match.winnerTeam}'),
+                  trailing: Text(
+                    '${match.team1Score}-${match.team2Score}',
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                ),
+              );
+            },
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _onTapAddNewMatch,
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  void _onTapAddNewMatch() {
+    FootballMatch footballMatch = FootballMatch(
+      id: 'portvsmor',
+      team1Name: 'Brazil',
+      team2Name: 'Morocco',
+      team1Score: 1,
+      team2Score: 1,
+      winnerTeam: 'Brazil',
+      isRunning: false,
+    );
+
+    FirebaseFirestore.instance
+        .collection('football')
+        .doc(footballMatch.id)
+        .set(footballMatch.toJson());
+  }
+
+  void _onDismissed(String docId) {
+    FirebaseFirestore.instance
+        .collection('football')
+        .doc(docId)
+        .delete();
+  }
+
+  void _onTapLogoutButton() {
+    FirebaseAuth.instance.signOut();
+  }
+}
